@@ -41,6 +41,9 @@ namespace Emutastic.Services
 
         public event Action<string>? StatusChanged;
         public event Action<Game>? GameImported;
+        // (consoleDisplay, installedFilename) — a dropped file was recognized as a known
+        // BIOS and installed into the System dir instead of imported as a game.
+        public event Action<string, string>? BiosInstalled;
         public event Action<int, int>? ProgressChanged; // (current, total)
         public event Action? ImportQueueDrained; // fired when all queued batches finish
 
@@ -1085,6 +1088,22 @@ namespace Emutastic.Services
             {
                 if (WindowsApps.IsAppFile(romPath)) await ImportWindowsAppAsync(romPath);
                 else ImportLog($"[{fileName}] SKIPPED — not a Windows program or shortcut");
+                return;
+            }
+
+            // A known system file (recognized by its contents) is installed into the System folder,
+            // wherever it was dropped from, and is not added as a game.
+            var biosMatch = BiosInstaller.TryInstall(romPath);
+            if (biosMatch != null)
+            {
+                ImportLog($"[{fileName}] BIOS auto-installed → System\\{biosMatch.Filename} ({biosMatch.ConsoleDisplay})");
+                BiosInstalled?.Invoke(biosMatch.ConsoleDisplay, Path.GetFileName(biosMatch.Filename));
+                return;
+            }
+            // Plainly a BIOS by name, but not one we can install (an alternate dump): not a game either.
+            if (BiosInstaller.LooksLikeBiosName(fileName))
+            {
+                ImportLog($"[{fileName}] looks like a BIOS — skipped (not imported as a game)");
                 return;
             }
 

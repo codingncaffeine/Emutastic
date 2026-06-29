@@ -93,6 +93,7 @@ It renders **[ES-DE](https://es-de.org/) themes** out of the box — carousels, 
 | 3DO | 3DO | opera | Any of `panafz10.bin` (Panasonic) / `panafz1j.bin` (JP) / `goldstar.bin` (GoldStar) |
 | Philips CD-i | CDi | same_cdi | No |
 | Commodore 64 | C64 | Kernal64 (our own core, from its GitHub releases) | `kernal64/basic.901226-01.bin`, `kernal64/kernal.901227-03.bin`, `kernal64/characters.901225-01.bin` (or `64c.251913-01.bin` for the first two) |
+| Tiger Game.com | GameCom | Tigerbyte (our own core, from its GitHub releases) | `internal.bin`, `external.bin` |
 
 Alongside them, **Windows** (tag `Windows`) holds your own PC games and apps. They run as the programs they are — no core, no BIOS.
 

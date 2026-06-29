@@ -1521,7 +1521,7 @@ namespace Emutastic.Views
             ("Sony",      new[] { "PlayStation", "PlayStation 2", "PlayStation 3" }),
             ("NEC",       new[] { "TurboGrafx-CD" }),
             ("Arcade",    new[] { "Neo Geo" }),
-            ("Other",     new[] { "3DO", "Philips CD-i", "Commodore 64" }),
+            ("Other",     new[] { "3DO", "Philips CD-i", "Commodore 64", "Tiger Game.com" }),
         };
 
         private void BuildBiosPanel() => _ = BuildBiosPanelAsync();
@@ -2352,7 +2352,7 @@ namespace Emutastic.Views
             ("NEC",       new[] { "TG16", "TGCD" }),
             ("Atari",     new[] { "Atari2600", "Atari7800", "Jaguar" }),
             ("Arcade",    new[] { "Arcade", "NeoGeo", "NeoCD" }),
-            ("Other",     new[] { "NGP", "ColecoVision", "Vectrex", "3DO", "CDi", "C64" }),
+            ("Other",     new[] { "NGP", "ColecoVision", "Vectrex", "3DO", "CDi", "C64", "GameCom" }),
         };
 
         private void BuildCoresPanel() => _ = BuildCoresPanelAsync();
@@ -6823,6 +6823,9 @@ namespace Emutastic.Views
             new("TGCD","TurboGrafx-CD","syscard3.pce","System Card v3.0 (recommended)",262144,"0754f903b52e3b3342202bdafb13efa5"),
             new("TGCD","TurboGrafx-CD","syscard2.pce","System Card v2.1",131072,null),
             new("TGCD","TurboGrafx-CD","syscard1.pce","System Card v1.0",131072,null),
+            // Tiger Game.com (Tigerbyte): the console boots from both of its system ROM images.
+            new("GameCom","Tiger Game.com","internal.bin","Internal system ROM (required)",4096,"f7bcefb6daf923c8e5ea2eb69f619efe"),
+            new("GameCom","Tiger Game.com","external.bin","External system ROM (required)",262144,"813364d4863b1d7b7b8fd6a97a416bcf"),
             // 3DO
             new("3DO","3DO","panafz10.bin","Panasonic FZ-10",1048576,"51f2f43ae2f3508a14d9f56597e2d3ce"),
             new("3DO","3DO","panafz1j.bin","Panasonic FZ-1 (Japan)",1048576,null),

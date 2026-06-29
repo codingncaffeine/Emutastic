@@ -72,6 +72,7 @@ namespace Emutastic.Services
             { ".col",  "ColecoVision"},
 
             { ".vec",  "Vectrex"     },
+            { ".tgc",  "GameCom"     },
             { ".gdi",  "Dreamcast"   },
             { ".cdi",  "Dreamcast"   },
             { ".neo",  "NeoGeo"      },
@@ -119,6 +120,7 @@ namespace Emutastic.Services
             { "3DO",          "3DO"        },
             { "C64",          "Commodore"  },
             { "CDi",          "Philips"    },
+            { "GameCom",      "Tiger"      },
             { "Arcade",       "Arcade"     },
             { WindowsApps.ConsoleTag, WindowsApps.Manufacturer },
         };
@@ -148,6 +150,7 @@ namespace Emutastic.Services
             { "TG16",        ("#1A2E2E", "#009688") },
             { "Dreamcast",   ("#1A0A0A", "#FF6600") },
             { "CDi",         ("#1A1A2E", "#00897B") },
+            { "GameCom",     ("#101810", "#9FCF5F") },
             { "C64",         ("#14102E", "#7869C4") },
             { "NGP",         ("#1A0A1A", "#C8A951") },
             { "NGPC",        ("#1A0A1A", "#D4A843") },
@@ -323,6 +326,9 @@ namespace Emutastic.Services
             ("philips cdi",   "CDi"),
             ("cd-i",          "CDi"),
             ("cdi",           "CDi"),
+            ("tiger game.com","GameCom"),
+            ("game.com",      "GameCom"),
+            ("gamecom",       "GameCom"),
         ];
 
         /// <summary>
@@ -451,6 +457,7 @@ namespace Emutastic.Services
             { "3DO",          1.09 },
             { "C64",          0.75 },   // tape and disk boxes vary; most are near 3:4
             { "CDi",          1.02 },
+            { "GameCom",      0.72 },
             { "NeoGeo",       0.81 },
             { "NeoCD",        1.00 },
             { "Arcade",       0.84 },

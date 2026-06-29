@@ -19,6 +19,7 @@ namespace Emutastic.Views
             { "GameCube",  "Nintendo GameCube"      },
             { "3DO",       "3DO"                    },
             { "C64",       "Commodore 64"           },
+            { "GameCom",   "Tiger Game.com"         },
         };
 
         public ConsolePickerWindow(string fileName, string[] candidates)

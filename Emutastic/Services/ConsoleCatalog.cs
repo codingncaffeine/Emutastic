@@ -82,6 +82,7 @@ namespace Emutastic.Services
             new("CDi",          "Philips CD-i",        "OTHER"),
             new("ColecoVision", "ColecoVision",        "OTHER"),
             new("Vectrex",      "Vectrex",             "OTHER"),
+            new("GameCom",      "Tiger Game.com",      "OTHER"),
         };
 
         private static readonly Dictionary<string, ConsoleCatalogEntry> ByTag =
@@ -131,6 +132,7 @@ namespace Emutastic.Services
             ["CDi"]          = "cdi_icon.jpg",
             ["ColecoVision"] = "coleco.jpg",
             ["Vectrex"]      = "vectrex.jpg",
+            ["GameCom"]      = "tigerbyte.jpg",
         };
 
         /// <summary>Pack URI of the console's small system icon, or null when it has none.</summary>
