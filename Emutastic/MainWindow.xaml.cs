@@ -167,6 +167,9 @@ namespace Emutastic
             _artworkFetch.BoxArt3DFetched += () =>
                 Dispatcher.Invoke(() => BoxArtTogglePanel.Visibility = Visibility.Visible);
             DataContext  = _vm;                     // _vm is now non-null; clicks work
+            // Cores installed before Emutastic fetched their system data (Dolphin's dolphin-emu\Sys:
+            // per-game settings, code handler, shaders) get it now, in the background.
+            _ = System.Threading.Tasks.Task.Run(() => CoreDownloadService.EnsureSystemDataAsync(AppPaths.GetCoresFolder()));
 
             // Cloud sync: subscribe for the "Syncing saves…" banner here, but the
             // actual background full-sync is kicked off from App.OnStartup AFTER the

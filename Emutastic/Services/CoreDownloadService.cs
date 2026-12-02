@@ -16,6 +16,13 @@ namespace Emutastic.Services
         public bool Recommended   { get; init; } = true;
         // A core that is not on the buildbot: its zip on the web (a GitHub release), else null.
         public string? ZipUrl     { get; init; }
+        // Data the core reads from beside itself, published apart from the core (HTTPS only):
+        // unpacked into the cores folder, replacing SystemDataRoot, after every install of the core.
+        public string? SystemDataUrl  { get; init; }
+        // The zip's top folder (also where it lands in the cores folder), and a path inside it
+        // whose presence shows the data is installed.
+        public string? SystemDataRoot   { get; init; }
+        public string? SystemDataMarker { get; init; }
     }
 
     public enum CoreStatus { NotInstalled, Installed, UpdateAvailable }
@@ -38,7 +45,12 @@ namespace Emutastic.Services
             new() { FileName = "bsnes_hd_beta_libretro.dll",    DisplayName = "bsnes-hd beta (HD Mode 7 / widescreen)", Systems = ["SNES"],             Recommended = false },
             new() { FileName = "parallel_n64_libretro.dll",     DisplayName = "Parallel N64",          Systems = ["N64"],                               Recommended = true  },
             new() { FileName = "mupen64plus_next_libretro.dll", DisplayName = "Mupen64Plus-Next",      Systems = ["N64"],                               Recommended = false },
-            new() { FileName = "dolphin_libretro.dll",          DisplayName = "Dolphin",               Systems = ["GameCube"],                          Recommended = true  },
+            // Dolphin reads dolphin-emu\Sys beside the core (GameCubeHandler.ResolveSystemDirectory):
+            // per-game settings (GameSettings\*.ini: FPRF, single-core and other fixes per game),
+            // the Gecko code handler, shaders, fonts. libretro publishes it as a separate asset.
+            new() { FileName = "dolphin_libretro.dll",          DisplayName = "Dolphin",               Systems = ["GameCube"],                          Recommended = true,
+                    SystemDataUrl = "https://buildbot.libretro.com/assets/system/Dolphin.zip",
+                    SystemDataRoot = "dolphin-emu", SystemDataMarker = "dolphin-emu/Sys/GameSettings" },
             new() { FileName = "mgba_libretro.dll",             DisplayName = "mGBA",                  Systems = ["GB", "GBC", "GBA"],                  Recommended = true  },
             new() { FileName = "gambatte_libretro.dll",         DisplayName = "Gambatte",              Systems = ["GB", "GBC"],                         Recommended = false },
             new() { FileName = "sameboy_libretro.dll",          DisplayName = "SameBoy",               Systems = ["GB", "GBC"],                         Recommended = false },
@@ -197,6 +209,98 @@ namespace Emutastic.Services
         /// Downloads the zip, backs up the existing .dll to .dll.bak, then extracts.
         /// Reports 0–100 progress.
         /// </summary>
+        /// <summary>
+        /// For every installed core whose system data is missing (installs made before Emutastic
+        /// fetched it), fetch it now. Run off the UI thread at startup; failures are logged, the
+        /// next start tries again.
+        /// </summary>
+        public static async Task EnsureSystemDataAsync(string coresFolder, CancellationToken ct = default)
+        {
+            foreach (var entry in Catalog)
+            {
+                if (entry.SystemDataUrl == null || entry.SystemDataMarker == null) continue;
+                if (!File.Exists(Path.Combine(coresFolder, entry.FileName))) continue;
+                if (Directory.Exists(Path.Combine(coresFolder, entry.SystemDataMarker))) continue;
+                void Log(string msg) => CoresLog($"[{DateTime.Now:HH:mm:ss.fff}] [CoreDownload] {entry.FileName} {msg}");
+                try { await InstallSystemDataAsync(entry, coresFolder, Log, ct); }
+                catch (Exception ex) { Log($"system data FAILED: {ex.Message}"); }
+            }
+        }
+
+        private static void CoresLog(string line)
+        {
+            System.Diagnostics.Trace.WriteLine(line);
+            try
+            {
+                string logPath = Path.Combine(AppPaths.GetFolder("Logs"), "cores.log");
+                LogRotation.RotateIfLarge(logPath);
+                File.AppendAllText(logPath, line + Environment.NewLine);
+            }
+            catch { }
+        }
+
+        // Download the zip, unpack only entries under SystemDataRoot into a staging folder beside
+        // the cores (no entry may leave it), then swap it in for the old folder in one rename.
+        private static async Task InstallSystemDataAsync(CoreEntry entry, string coresFolder,
+            Action<string> trace, CancellationToken ct)
+        {
+            string url = entry.SystemDataUrl!;
+            string root = entry.SystemDataRoot!;
+            if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"Refusing system data over a non-HTTPS URL: {url}");
+            string zipPath = Path.Combine(Path.GetTempPath(), $"emutastic-{root}-{Environment.ProcessId}.zip");
+            string staging = Path.Combine(coresFolder, $".{root}.staging");
+            string target = Path.Combine(coresFolder, root);
+            string old = Path.Combine(coresFolder, $".{root}.old");
+            try
+            {
+                trace($"system data: {url}");
+                using (var resp = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct))
+                {
+                    resp.EnsureSuccessStatusCode();
+                    await using var src = await resp.Content.ReadAsStreamAsync(ct);
+                    await using var dest = File.Create(zipPath);
+                    await src.CopyToAsync(dest, ct);
+                }
+
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                Directory.CreateDirectory(staging);
+                string stagingFull = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
+                int files = 0;
+                using (var zip = ZipFile.OpenRead(zipPath))
+                {
+                    foreach (var e in zip.Entries)
+                    {
+                        string name = e.FullName.Replace('\\', '/');
+                        if (!name.StartsWith(root + "/", StringComparison.Ordinal)) continue;
+                        string rel = name[(root.Length + 1)..];
+                        if (rel.Length == 0) continue;
+                        string dest = Path.GetFullPath(Path.Combine(staging, rel));
+                        if (!dest.StartsWith(stagingFull, StringComparison.Ordinal))
+                            throw new InvalidDataException($"System data entry leaves its folder: {e.FullName}");
+                        if (name.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
+                        Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                        e.ExtractToFile(dest, overwrite: true);
+                        files++;
+                    }
+                }
+                string marker = Path.Combine(staging, entry.SystemDataMarker![(root.Length + 1)..]);
+                if (files == 0 || !Directory.Exists(marker) && !File.Exists(marker))
+                    throw new InvalidDataException($"System data zip holds no {entry.SystemDataMarker}");
+
+                if (Directory.Exists(old)) Directory.Delete(old, recursive: true);
+                if (Directory.Exists(target)) Directory.Move(target, old);
+                Directory.Move(staging, target);
+                if (Directory.Exists(old)) Directory.Delete(old, recursive: true);
+                trace($"system data installed: {files} files into {target}");
+            }
+            finally
+            {
+                try { File.Delete(zipPath); } catch { }
+                try { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); } catch { }
+            }
+        }
+
         public async Task DownloadAsync(CoreEntry entry, string coresFolder,
             IProgress<int>? progress = null, CancellationToken ct = default)
         {
@@ -325,6 +429,13 @@ namespace Emutastic.Services
                 }
 
                 Trace($"extracted=true mtimeUtc={File.GetLastWriteTimeUtc(localPath):o}");
+
+                // The core's own data goes with every install: it is versioned alongside the core.
+                if (entry.SystemDataUrl != null)
+                {
+                    phase = "system-data";
+                    await InstallSystemDataAsync(entry, coresFolder, Trace, ct);
+                }
 
                 phase = "cleanup";
                 try { File.Delete(zipPath); } catch { }
