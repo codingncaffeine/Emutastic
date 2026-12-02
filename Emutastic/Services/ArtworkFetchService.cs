@@ -223,8 +223,10 @@ namespace Emutastic.Services
             // and TitleLocked marks any entry the user manually renamed —
             // metadata lookups resolve the CATALOG name and would rename such
             // entries back. Keep user-authored names; other metadata
-            // (developer/genre/description) still applies.
-            if (!string.IsNullOrWhiteSpace(metadata.Title) && !game.HasPatch && !game.TitleLocked)
+            // (developer/genre/description) still applies. Triforce games keep the title
+            // from their file too: the arcade lookup returns it in odd casing.
+            if (!string.IsNullOrWhiteSpace(metadata.Title) && !game.HasPatch && !game.TitleLocked
+                && !(game.Console == "GameCube" && Triforce.TriforceDisc.Detect(game.RomPath) != null))
             {
                 game.Title = metadata.Title;
                 _db.UpdateTitle(game.Id, metadata.Title);

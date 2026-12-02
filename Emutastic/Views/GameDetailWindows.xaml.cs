@@ -307,6 +307,7 @@ namespace Emutastic.Views
                     (true,  false, false, _)                 => "Fetching achievement data…",
                     (false, _,     _,    "not_in_database") => UnrecognizedHashMessage(_game.Console),
                     (false, _,     _,    "load_failed")     => "RetroAchievements identification failed — try relaunching",
+                    (false, _,     _,    "not_supported")   => "RetroAchievements has no Triforce arcade games",
                     _                                         => "Not checked yet — launch this game with RetroAchievements enabled",
                 };
                 RASection.Visibility = Visibility.Visible;

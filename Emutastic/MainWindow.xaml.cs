@@ -170,6 +170,11 @@ namespace Emutastic
             // Cores installed before Emutastic fetched their system data (Dolphin's dolphin-emu\Sys:
             // per-game settings, code handler, shaders) get it now, in the background.
             _ = System.Threading.Tasks.Task.Run(() => CoreDownloadService.EnsureSystemDataAsync(AppPaths.GetCoresFolder()));
+            // Triforce discs imported before they were told apart from GameCube games carry a home
+            // game's name and art; one background pass fixes them (marker-guarded).
+            var repairDb = _db;
+            _ = System.Threading.Tasks.Task.Run(() => Services.Triforce.TriforceLibraryRepair.RunOnceAsync(
+                repairDb, new ArtworkService(), g => Dispatcher.BeginInvoke(() => _vm?.RefreshGame(g))));
 
             // Cloud sync: subscribe for the "Syncing saves…" banner here, but the
             // actual background full-sync is kicked off from App.OnStartup AFTER the

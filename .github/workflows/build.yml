@@ -131,6 +131,22 @@ jobs:
           exit $p.ExitCode
         shell: pwsh
 
+      # Triforce arcade discs told apart from GameCube discs (plain, CISO, GCZ images; the
+      # file-name sign for RVZ/WIA) and SegaBoot recognized in System Files. No window.
+      - name: Triforce self-test
+        run: |
+          $exe = Get-ChildItem -Path Emutastic/bin/Release -Recurse -Filter Emutastic.exe | Select-Object -First 1
+          if (-not $exe) { Write-Error "Emutastic.exe not found under Emutastic/bin/Release"; exit 1 }
+          $report = Join-Path $env:RUNNER_TEMP 'triforce-selftest.log'
+          $p = Start-Process -FilePath $exe.FullName -ArgumentList '--selftest-triforce', "`"$report`"" -Wait -PassThru
+          if (Test-Path $report) { Get-Content $report } else { Write-Host "(no report written)" }
+          Write-Host "self-test exit code: $($p.ExitCode)"
+          if ($p.ExitCode -eq 0 -and -not ((Test-Path $report) -and (Select-String -Path $report -Pattern '^=== PASS ===' -Quiet))) {
+            Write-Error "exit code 0 but the report never reached === PASS ==="; exit 1
+          }
+          exit $p.ExitCode
+        shell: pwsh
+
       # The Windows platform and the data-driven sidebar on a throwaway library: which
       # files are apps, which program a folder stands for, the import routing (an .exe
       # dropped on another console's nav is filed under Windows), launching with

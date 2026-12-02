@@ -134,6 +134,12 @@ namespace Emutastic.Services.ConsoleHandlers
         string[] FilterCoreOptionValues(string key, string[] values);
 
         /// <summary>
+        /// Per-launch core-option overrides resolved from the specific disc or ROM.
+        /// Applied AFTER saved user values so they take precedence. Default: none.
+        /// </summary>
+        void ApplyPerGameCoreOptions(string romPath, Dictionary<string, string> coreOptions);
+
+        /// <summary>
         /// Overlay-only value filter for the in-game cog dropdowns. Unlike
         /// <see cref="FilterCoreOptionValues"/> this does NOT touch the saved value or
         /// the launch-time validation/clamp — it only narrows what the overlay offers

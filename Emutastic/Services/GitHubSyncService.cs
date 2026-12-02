@@ -778,7 +778,7 @@ namespace Emutastic.Services
             new(StringComparer.OrdinalIgnoreCase)
             {
                 "Cache", "Shaders", "ShaderCache", "StateSaves", "PPSSPP_STATE",
-                "Dump", "Logs", "ScreenShots", "Screenshots", "Triforce", "WFS",
+                "Dump", "Logs", "ScreenShots", "Screenshots", "WFS",
                 "TEXTURES"
             };
 
@@ -822,6 +822,7 @@ namespace Emutastic.Services
             string[] segs = rel.Split('/', '\\');
             if (IsC64HardDrive(console, segs)) return true;
             if (BiosFileNames.Contains(segs[^1])) return true;
+            if (IsTriforceScratch(segs)) return true;
             bool underTitle = false;
             for (int i = 0; i < segs.Length; i++)
             {
@@ -839,12 +840,20 @@ namespace Emutastic.Services
             return false;
         }
 
+        // Dolphin's Triforce folder holds the arcade saves (tribackup_* operator settings such as the
+        // cabinet's device switches, tricard_* player cards) beside a 3 MB DIMM image per game
+        // (tridimm_*, rebuilt from the disc) and the card reader's firmware: those two stay out.
+        private static bool IsTriforceScratch(string[] segs)
+            => segs.Length >= 2 && segs[^2].Equals("Triforce", StringComparison.OrdinalIgnoreCase)
+               && (segs[^1].StartsWith("tridimm", StringComparison.OrdinalIgnoreCase)
+                   || segs[^1].Equals("card_deck_reader_firmware.bin", StringComparison.OrdinalIgnoreCase));
+
         // Sprawling emulator trees where only specific subfolders are saves; the
         // rest (Dolphin's 160 MB+ User/Cache, Azahar's 40 MB+ shaders) must never
         // be uploaded. Null = sync the whole console folder minus the excludes.
         private static string[]? SaveAllowlist(string console) => console switch
         {
-            "GameCube" => new[] { "User/GC", "User/Wii" },        // Dolphin memcards + Wii NAND
+            "GameCube" => new[] { "User/GC", "User/Wii", "User/Triforce" },   // memcards, Wii NAND, Triforce settings + cards
             "3DS"      => new[] { "Azahar/nand", "Azahar/sdmc" }, // 3DS save data
             _          => null,
         };

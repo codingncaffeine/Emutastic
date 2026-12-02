@@ -693,6 +693,9 @@ namespace Emutastic.Services
         /// </summary>
         public async Task<string?> FetchSnapAsync(string romHash, string? romPath, string console)
         {
+            // libretro's thumbnail sets carry no Triforce games; searching the GameCube set
+            // for one only finds a home game by a near name.
+            if (IsTriforceDisc(console, romPath)) return null;
             if (WindowsApps.IsWindows(console))
                 return await FetchWindowsSnapAsync(romHash, romPath);
 
@@ -782,6 +785,9 @@ namespace Emutastic.Services
 
         /// <param name="titleHint">The library title, used by platforms that look up by name
         /// rather than by file (Windows). Others ignore it.</param>
+        private static bool IsTriforceDisc(string? console, string? romPath)
+            => console == "GameCube" && Triforce.TriforceDisc.Detect(romPath) != null;
+
         public async Task<(string? artworkPath, string? screenScraperArtPath, ArtworkResult? metadata)> FetchArtworkAsync(
             string md5Hash, string? romPath = null, string? console = null, string? titleHint = null)
         {
@@ -842,8 +848,9 @@ namespace Emutastic.Services
             // ── Tier 2: OpenVGDB (primary if SS unavailable; fallback if SS missed) ──
             if (result == null)
                 result = await LookupByHashAsync(md5Hash);
-            if (result == null && !string.IsNullOrWhiteSpace(romPath))
-                result = await LookupByFilenameAsync(romPath);
+            bool triforce = IsTriforceDisc(console, romPath);
+            if (result == null && !string.IsNullOrWhiteSpace(romPath) && !triforce)
+                result = await LookupByFilenameAsync(romPath);   // GameCube names only: wrong for Triforce
 
             // ── Tier 3: cleaned filename last resort. Arcade/NeoGeo get the
             // DAT title here so libretro thumbnail lookup matches downstream.
@@ -866,10 +873,11 @@ namespace Emutastic.Services
 
             if (result == null) return (null, null, null);
 
-            // Step 4 — try libretro thumbnail variants
+            // Step 4 — try libretro thumbnail variants (none exist for Triforce games, and the
+            // GameCube set's fuzzy match would hand one a home game's box)
             string? artworkPath = null;
 
-            if (!string.IsNullOrWhiteSpace(console))
+            if (!string.IsNullOrWhiteSpace(console) && !IsTriforceDisc(console, romPath))
             {
                 // Build list of title candidates to try
                 var titleCandidates = new List<string>();
@@ -998,7 +1006,10 @@ namespace Emutastic.Services
                     var emuTv = App.Configuration?.GetEmuTvConfiguration();
                     if (emuTv is { SteamGridDbEnabled: true } && !string.IsNullOrWhiteSpace(emuTv.SteamGridDbToken))
                     {
-                        string? sgdbUrl = await new SteamGridDbService().FetchCoverUrlAsync(emuTv.SteamGridDbToken, result.Title);
+                        string? sgdbUrl = triforce
+                            ? await new SteamGridDbService().FetchCoverUrlAsync(emuTv.SteamGridDbToken,
+                                RomService.CleanTitle(Path.GetFileName(romPath!)), exactName: true)
+                            : await new SteamGridDbService().FetchCoverUrlAsync(emuTv.SteamGridDbToken, result.Title);
                         if (!string.IsNullOrWhiteSpace(sgdbUrl))
                         {
                             artworkPath = await DownloadArtworkAsync(sgdbUrl, md5Hash, console ?? "");

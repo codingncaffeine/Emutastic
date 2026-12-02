@@ -149,6 +149,20 @@ namespace Emutastic
                 return;
             }
 
+            // Triforce arcade disc detection on synthetic images and SegaBoot recognition:
+            //   Emutastic.exe --selftest-triforce [report.log]   (no window; exit code 0 = all passed)
+            int triTestIdx = Array.FindIndex(e.Args,
+                a => string.Equals(a, "--selftest-triforce", StringComparison.OrdinalIgnoreCase));
+            if (triTestIdx >= 0)
+            {
+                string? report = triTestIdx + 1 < e.Args.Length
+                                 && !e.Args[triTestIdx + 1].StartsWith("--", StringComparison.Ordinal)
+                    ? e.Args[triTestIdx + 1]
+                    : null;
+                Environment.Exit(TriforceSelfTest.Run(report));
+                return;
+            }
+
             // Single-instance guard: if Emutastic is already running, bring it to
             // the front and exit this process instead of launching a second copy.
             _singleInstanceMutex = new Mutex(true, "Emutastic_SingleInstance_v1", out bool isFirstInstance);

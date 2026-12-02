@@ -100,6 +100,7 @@ namespace Emutastic.Views
 
             Loaded += OnLoaded;
             PreviewKeyDown += OnPreviewKeyDown;
+            PreviewKeyUp += OnPreviewKeyUp;
 
             if (_controllerManager != null)
                 _controllerManager.ButtonChanged += OnControllerButtonChanged;
@@ -456,6 +457,55 @@ namespace Emutastic.Views
                 }
             }
 
+            // Triforce cabinet switches: GameCube only, one control or a combination of two each,
+            // then a read-only reference of how the operator menu is driven.
+            _triforceMenuRefs.Clear();
+            if (_currentConsole == "GameCube")
+            {
+                ButtonsPanel.Children.Add(new TextBlock
+                {
+                    Text  = "TRIFORCE (ARCADE)",
+                    Style = (Style)FindResource("GroupHeader"),
+                });
+                ButtonsPanel.Children.Add(new Rectangle
+                {
+                    Height = 1,
+                    Fill   = (SolidColorBrush)FindResource("BorderNormalBrush"),
+                    Margin = new Thickness(0, 0, 0, 4),
+                });
+                ButtonsPanel.Children.Add(new TextBlock
+                {
+                    Text = Services.Triforce.TriforceControls.Caption + " Press one button, or hold one and press a second for a combination.",
+                    FontSize = 11, Foreground = TriforceSecondaryBrush(), TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 6),
+                });
+                foreach (var tRow in Services.Triforce.TriforceControls.Rows)
+                {
+                    var r = BuildMappingRow(tRow);
+                    r.grid.ToolTip = Services.Triforce.TriforceControls.Help(tRow);
+                    ButtonsPanel.Children.Add(r.grid);
+                    _rows.Add(new MappingRow(tRow, r.box, r.label));
+                }
+                ButtonsPanel.Children.Add(new TextBlock
+                {
+                    Text  = "IN THE OPERATOR MENU",
+                    Style = (Style)FindResource("GroupHeader"),
+                });
+                foreach (var (action, row, fixedText) in Services.Triforce.TriforceControls.MenuReference)
+                {
+                    var g = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    var name = new TextBlock { Text = action, FontSize = 12, Foreground = TriforceSecondaryBrush(), VerticalAlignment = VerticalAlignment.Center };
+                    var value = new TextBlock { FontSize = 11, Foreground = TriforceSecondaryBrush(), VerticalAlignment = VerticalAlignment.Center,
+                                                HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(8, 0, 8, 0) };
+                    Grid.SetColumn(value, 1);
+                    g.Children.Add(name); g.Children.Add(value);
+                    ButtonsPanel.Children.Add(g);
+                    _triforceMenuRefs.Add((row, fixedText, value));
+                }
+            }
+
             // Frontend-only Disk Swap action — added at the bottom for consoles whose
             // cores expose the libretro disk control interface (FDS, PSX, Saturn,
             // SegaCD, Amiga). Default trigger is Start+Select chord; this row lets the
@@ -661,6 +711,106 @@ namespace Emutastic.Views
             _configService.SetInputConfiguration(ConfigKey, config);
         }
 
+        // ── Triforce rows ─────────────────────────────────────────────────────
+        // The operator-menu reference lines under the Triforce rows: (row whose binding it shows,
+        // fixed text or null, the value TextBlock). Rebuilt with the panel, refreshed with the rows.
+        private readonly List<(string Row, string? Fixed, TextBlock Value)> _triforceMenuRefs = new();
+
+        private Brush TriforceSecondaryBrush() => TryFindResource("TextSecondaryBrush") as Brush ?? _brushTextMuted;
+
+        private void RefreshTriforceMenuRefs()
+        {
+            foreach (var (row, fixedText, value) in _triforceMenuRefs)
+            {
+                string id = TriforceRowIdentifier(row) ?? (_isKeyboardMode
+                    ? Services.Triforce.TriforceControls.DefaultKeyboard(row)
+                    : Services.Triforce.TriforceControls.DefaultController(row));
+                string binding = _isKeyboardMode ? Services.Triforce.TriforceControls.DescribeKeyboard(id)
+                                                 : Services.Triforce.TriforceControls.DescribeController(id);
+                value.Text = fixedText != null ? $"{fixedText} ({binding})" : $"{row}: {binding}";
+            }
+        }
+
+        // A Triforce row shows its binding, or its default when it has none; a single control that a
+        // GameCube button also uses is flagged, since one press would then do both.
+        private void RefreshTriforceRow(MappingRow row)
+        {
+            string? id = TriforceRowIdentifier(row.ButtonName);
+            bool isDefault = id == null;
+            if (isDefault)
+                id = _isKeyboardMode ? Services.Triforce.TriforceControls.DefaultKeyboard(row.ButtonName)
+                                     : Services.Triforce.TriforceControls.DefaultController(row.ButtonName);
+            string text = _isKeyboardMode ? Services.Triforce.TriforceControls.DescribeKeyboard(id)
+                                          : Services.Triforce.TriforceControls.DescribeController(id);
+            string? clash = TriforceClash(id!);
+            row.Box.Background      = _brushMapped;
+            row.BoxLabel.Text       = clash != null ? "⚠ " + text : text;
+            row.BoxLabel.Foreground = isDefault ? TriforceSecondaryBrush() : _brushText;
+            row.Box.ToolTip = clash != null ? $"Also bound to {clash}: one press does both."
+                : isDefault ? "Default. Click to change." : null;
+            RefreshTriforceMenuRefs();
+        }
+
+        // The stored identifier of a Triforce row ("2", "14+3", "D5", "LeftShift+D5"), or null for none.
+        private string? TriforceRowIdentifier(string row)
+        {
+            if (!_mappings.TryGetValue(row, out var m)) return null;
+            if (!string.IsNullOrEmpty(m.ChordIdentifier)) return m.ChordIdentifier;
+            if (_isKeyboardMode) return m.Key != Key.None ? m.Key.ToString() : null;
+            return m.InputType == Services.InputType.Controller ? m.ControllerButtonId.ToString() : null;
+        }
+
+        // The GameCube button bound to the same single control, if any.
+        private string? TriforceClash(string id)
+        {
+            if (id.Contains('+')) return null;
+            foreach (var m in _mappings.Values)
+            {
+                if (Services.Triforce.TriforceControls.IsRow(m.ButtonName) || !string.IsNullOrEmpty(m.ChordIdentifier)) continue;
+                if (LibretroInput.GetButtonId(m.ButtonName, _currentConsole) == uint.MaxValue) continue;
+                bool same = _isKeyboardMode ? m.Key != Key.None && m.Key.ToString() == id
+                                            : m.InputType == Services.InputType.Controller && m.ControllerButtonId.ToString() == id;
+                if (same) return m.ButtonName;
+            }
+            if (_isKeyboardMode && Enum.TryParse<Key>(id, out var key))
+                foreach (var row in _rows)
+                    if (!Services.Triforce.TriforceControls.IsRow(row.ButtonName) && !_mappings.ContainsKey(row.ButtonName)
+                        && BuiltInKeyFor(row.ButtonName) == key)
+                        return row.ButtonName;
+            return null;
+        }
+
+        // Commit a Triforce row: one control ("2" / "D5") or two ("14+3" / "LeftShift+D5").
+        private void CommitTriforceRow(string row, string identifier, string display)
+        {
+            _mappings[row] = new InputMapping
+            {
+                ConsoleName        = _currentConsole,
+                ButtonName         = row,
+                InputType          = _isKeyboardMode ? Services.InputType.Keyboard : Services.InputType.Controller,
+                Key                = _isKeyboardMode && !identifier.Contains('+') && Enum.TryParse<Key>(identifier, out var k) ? k : Key.None,
+                ControllerButtonId = !_isKeyboardMode && !identifier.Contains('+') && uint.TryParse(identifier, out var b) ? b : 0,
+                DisplayText        = display,
+                ChordIdentifier    = identifier,
+            };
+            _chordFirstKey = null; _chordFirstCtrl = null; _chordFirstDisplay = null;
+            int cur = _waitingRowIndex;
+            _waitingRowIndex = -1;
+            if (cur >= 0 && cur < _rows.Count) RefreshRow(cur);
+            if (_controllerManager != null) _controllerManager.RawMode = false;
+        }
+
+        // Key-up while a Triforce row waits: letting go of the only key pressed binds that key alone.
+        private void OnPreviewKeyUp(object sender, KeyEventArgs e)
+        {
+            if (!_isKeyboardMode || _waitingRowIndex < 0) return;
+            var key = KeyboardBindings.RealKey(e);
+            string row = _rows[_waitingRowIndex].ButtonName;
+            if (!Services.Triforce.TriforceControls.IsRow(row) || _chordFirstKey != key) return;
+            e.Handled = true;
+            CommitTriforceRow(row, key.ToString(), KeyToDisplayString(key));
+        }
+
         // ── Row display ───────────────────────────────────────────────────────
         private void RefreshAllRows()
         {
@@ -678,6 +828,12 @@ namespace Emutastic.Views
                 row.Box.Background   = _brushWaiting;
                 row.BoxLabel.Text       = "Press a button…";
                 row.BoxLabel.Foreground = Brushes.White;
+                return;
+            }
+
+            if (Services.Triforce.TriforceControls.IsRow(row.ButtonName))
+            {
+                RefreshTriforceRow(row);
                 return;
             }
 
@@ -809,6 +965,22 @@ namespace Emutastic.Views
             string display = KeyToDisplayString(key);
             string btnName = _rows[_waitingRowIndex].ButtonName;
 
+            // Triforce rows: the first key waits; a second key while it is held makes a combination,
+            // letting go of it alone binds it alone (OnPreviewKeyUp).
+            if (Services.Triforce.TriforceControls.IsRow(btnName))
+            {
+                if (_chordFirstKey == null)
+                {
+                    _chordFirstKey = key;
+                    _chordFirstDisplay = display;
+                    _rows[_waitingRowIndex].BoxLabel.Text = $"{display} + …";
+                    return;
+                }
+                if (key == _chordFirstKey.Value) return;
+                CommitTriforceRow(btnName, $"{_chordFirstKey.Value}+{key}", $"{_chordFirstDisplay} + {display}");
+                return;
+            }
+
             // Disk Swap is captured as a CHORD: first press becomes the candidate
             // first half, second different press commits both as "A+B".
             if (string.Equals(btnName, "Disk Swap", StringComparison.OrdinalIgnoreCase))
@@ -839,7 +1011,29 @@ namespace Emutastic.Views
 
             Dispatcher.BeginInvoke(() =>
             {
-                if (!isPressed || _waitingRowIndex < 0) return;
+                if (_waitingRowIndex < 0) return;
+
+                // Triforce rows: hold one control and press a second for a combination; let go of
+                // the first alone to bind it alone.
+                string tRow = _rows[_waitingRowIndex].ButtonName;
+                if (Services.Triforce.TriforceControls.IsRow(tRow))
+                {
+                    string name = Services.Triforce.TriforceControls.PadName((int)buttonId);
+                    if (isPressed)
+                    {
+                        if (_chordFirstCtrl == null)
+                        {
+                            _chordFirstCtrl = buttonId; _chordFirstDisplay = name;
+                            _rows[_waitingRowIndex].BoxLabel.Text = $"{name} + …";
+                        }
+                        else if (buttonId != _chordFirstCtrl.Value)
+                            CommitTriforceRow(tRow, $"{_chordFirstCtrl.Value}+{buttonId}", $"{_chordFirstDisplay} + {name}");
+                    }
+                    else if (_chordFirstCtrl == buttonId)
+                        CommitTriforceRow(tRow, buttonId.ToString(), name);
+                    return;
+                }
+                if (!isPressed) return;
 
                 bool isAnalogDir = buttonId >= ControllerManager.ANALOG_LEFT_UP;
 
@@ -1322,7 +1516,7 @@ namespace Emutastic.Views
         // BIOS category groupings matching the cores tab
         private static readonly (string Category, string[] ConsoleDisplays)[] BiosCategories =
         {
-            ("Nintendo",  new[] { "Famicom Disk System", "GameCube", "Game Boy Advance" }),
+            ("Nintendo",  new[] { "Famicom Disk System", "GameCube", "Triforce", "Game Boy Advance" }),
             ("Sega",      new[] { "Sega CD", "Saturn" }),
             ("Sony",      new[] { "PlayStation", "PlayStation 2", "PlayStation 3" }),
             ("NEC",       new[] { "TurboGrafx-CD" }),
@@ -6687,7 +6881,10 @@ namespace Emutastic.Views
                 new[]{ "0cdda509e2da83c85bfe423dd87346cc",    // PAL 1.0
                        "339848a0b7c2124cf155276c1e79cbd0",    // PAL 1.1
                        "db92574caab77a7ec99d4605fd6f2450" }), // PAL 1.2
-
+            // Triforce SegaBoot: the media board's firmware. dolphin_libretro opens the operator
+            // test menu only with it. Recognized by content under any name (SniffSegaBoot).
+            new("Triforce","Triforce","Triforce/segaboot.gcm","SegaBoot — opens the arcade operator test menu",2097152,null,
+                new[]{ "2ef01c0e93f7ee3a0a4b139aa14728b9" }),
         };
 
         // ── Recognition (shared by drag-drop and the ROM-folder auto-import) ──
@@ -6715,6 +6912,9 @@ namespace Emutastic.Views
                 string? gcRegion = SniffGcIplRegion(openStream);
                 if (gcRegion != null)
                     return All.FirstOrDefault(b => b.Filename == $"GC/{gcRegion}/IPL.bin");
+                // Same size as an IPL, but a SegaBoot dump names itself in its header.
+                if (SniffSegaBoot(openStream))
+                    return All.FirstOrDefault(b => b.Filename == "Triforce/segaboot.gcm");
             }
 
             var sizeMatch = All.FirstOrDefault(b =>
@@ -6738,6 +6938,26 @@ namespace Emutastic.Views
 
         // Returns "EUR" or "USA" when the stream is a GameCube IPL dump, else null.
         // (NTSC dumps land on USA; callers mirror them to JAP via GcIplTargets.)
+        internal static bool SniffSegaBoot(Func<System.IO.Stream> openStream)
+        {
+            try
+            {
+                using var s = openStream();
+                byte[] head = new byte[0x30];
+                int read = 0;
+                while (read < head.Length)
+                {
+                    int n = s.Read(head, read, head.Length - read);
+                    if (n <= 0) break;
+                    read += n;
+                }
+                if (read < head.Length) return false;
+                bool magic = head[0x1C] == 0xC2 && head[0x1D] == 0x33 && head[0x1E] == 0x9F && head[0x1F] == 0x3D;
+                return magic && System.Text.Encoding.ASCII.GetString(head, 0x20, 8) == "SegaBoot";
+            }
+            catch { return false; }
+        }
+
         private static string? SniffGcIplRegion(Func<System.IO.Stream> openStream)
         {
             try

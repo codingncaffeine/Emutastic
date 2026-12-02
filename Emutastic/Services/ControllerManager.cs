@@ -575,6 +575,8 @@ namespace Emutastic.Services
                 {
                     foreach (var mapping in _inputConfig.ControllerMappings)
                     {
+                        // The Triforce cabinet switches are read raw by the game window, not mapped here.
+                        if (Triforce.TriforceControls.IsRow(mapping.ButtonName)) continue;
                         if (!uint.TryParse(mapping.InputIdentifier, out var controllerButtonId)) continue;
                         uint libretroId = LibretroInput.GetButtonId(mapping.ButtonName, _consoleName);
                         if (libretroId < 16 && controllerButtonId < 16)

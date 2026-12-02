@@ -78,13 +78,16 @@ namespace Emutastic.Services
         /// Searches SteamGridDB for a game by name and returns a high-res portrait cover ("grid") URL,
         /// or null if there's no token/match. Used as an artwork fallback when the other sources miss.
         /// </summary>
-        public async Task<string?> FetchCoverUrlAsync(string? token, string? gameName)
+        /// <param name="exactName">Only accept a search result whose name is the game name (punctuation
+        /// and case aside). Used for Triforce arcade games, whose names sit next to home games and later
+        /// arcade releases that the first autocomplete hit can be.</param>
+        public async Task<string?> FetchCoverUrlAsync(string? token, string? gameName, bool exactName = false)
         {
             token = (token ?? "").Trim();
             if (string.IsNullOrEmpty(token) || string.IsNullOrWhiteSpace(gameName)) return null;
             try
             {
-                int? gameId = await GetGameIdAsync(token, gameName);
+                int? gameId = await GetGameIdAsync(token, gameName, exactName);
                 if (gameId == null) { Log($"No match for \"{gameName}\"."); return null; }
 
                 // Portrait box-art grids, static only, prefer 600x900.
@@ -103,7 +106,7 @@ namespace Emutastic.Services
             catch (Exception ex) { Log($"FetchCoverUrl error: {ex.Message}"); return null; }
         }
 
-        private async Task<int?> GetGameIdAsync(string token, string gameName)
+        private async Task<int?> GetGameIdAsync(string token, string gameName, bool exactName)
         {
             using var req = new HttpRequestMessage(HttpMethod.Get,
                 BaseUrl + "search/autocomplete/" + Uri.EscapeDataString(gameName));
@@ -112,7 +115,21 @@ namespace Emutastic.Services
             var resp = await _http.SendAsync(req);
             if (!resp.IsSuccessStatusCode) return null;
             var data = JsonNode.Parse(await resp.Content.ReadAsStringAsync())?["data"] as JsonArray;
-            return data is { Count: > 0 } ? data[0]?["id"]?.GetValue<int>() : null;
+            if (data is not { Count: > 0 }) return null;
+            if (!exactName) return data[0]?["id"]?.GetValue<int>();
+            string want = NameKey(gameName);
+            foreach (var item in data)
+                if (NameKey(item?["name"]?.GetValue<string>() ?? "") == want)
+                    return item?["id"]?.GetValue<int>();
+            return null;
+        }
+
+        private static string NameKey(string s)
+        {
+            var sb = new System.Text.StringBuilder(s.Length);
+            foreach (char c in s.ToLowerInvariant())
+                if (char.IsLetterOrDigit(c)) sb.Append(c);
+            return sb.ToString();
         }
 
         private static string Trunc(string s, int n) =>

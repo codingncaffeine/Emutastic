@@ -1348,6 +1348,7 @@ namespace Emutastic.Views
                 _rumbleStateDelegate = OnSetRumbleState; // must be assigned after _controllerManager exists; field keeps it GC-rooted
 
                 LoadKeyboardMappings();
+                LoadTriforceControls();
                 _audioPlayer = new AudioPlayer(44100);
 
                 Loaded += OnWindowLoaded;
@@ -1424,6 +1425,9 @@ namespace Emutastic.Views
                 _coreOptions[kv.Key] = kv.Value;
                 System.Diagnostics.Trace.WriteLine($"User value: {kv.Key} = {kv.Value}");
             }
+
+            // Per-game launch overrides resolved from this disc or ROM — after the saved values.
+            _consoleHandler.ApplyPerGameCoreOptions(AppPaths.FromStoragePath(_game.RomPath), _coreOptions);
 
             // N64: force ParaLLEl-RDP — other plugins (glide64, rice, angrylion) are broken/slow.
             // This overrides any legacy config that may still have a different plugin saved.
@@ -1631,6 +1635,16 @@ namespace Emutastic.Views
                 // RetroAchievements: decide hardcore for this launch BEFORE the core reads its
                 // options — a core whose own cheat engine is a core option reads it during
                 // retro_load_game, and a hardcore session serves it the locked value.
+                // A Triforce disc needs a Dolphin core built with Triforce support (2026-02 on);
+                // an older one would boot it as a GameCube game and stall.
+                if (IsTriforceDisc && !Services.Triforce.TriforceCoreSupport.Supports(_core.CorePath))
+                {
+                    _loadFailed = true;
+                    Dispatcher.Invoke(() => MessageBox.Show($"Couldn't start {_game.Title}\n\n{Services.Triforce.TriforceCoreSupport.UpdateMessage}",
+                        "Load Error", MessageBoxButton.OK, MessageBoxImage.Error));
+                    return;
+                }
+
                 DecideHardcoreForLaunch();
 
                 bool loaded = _core.LoadGame(romToLoad, _game.PatchPath);
@@ -5294,6 +5308,7 @@ namespace Emutastic.Views
                                 _ => false
                             };
                         }
+                        TriforceOverride(port, b, ref bp);
                         // FDS side-change injection (bitmask path).
                         if (port == 0 && b == JOYPAD_L && _fdsSideChangeFrames > 0)
                             bp = true;
@@ -5331,6 +5346,7 @@ namespace Emutastic.Views
                     };
                 }
 
+                TriforceOverride(port, id, ref pressed);
                 if (pressed && !TurboGate(port, id)) pressed = false;
                 return pressed ? (short)1 : (short)0;
             }
@@ -5938,6 +5954,92 @@ namespace Emutastic.Views
             base.OnKeyUp(e);
         }
 
+        // ── Triforce cabinet switches (GameCube) ────────────────────────────────────────────────
+        // Per port, per row (Coin, Test, Service): the controller buttons (libretro ids, read raw)
+        // that must all be held; player 1 also has the keyboard keys. Empty row = its default.
+        private sealed class TriforceBindings
+        {
+            public readonly uint[][][] Pad = new uint[4][][];
+            public readonly int[][] Keys = new int[3][];
+        }
+        private TriforceBindings? _triforce;
+        private readonly bool[] _triKeyHeld = new bool[512];
+
+        private bool IsTriforceDisc =>
+            _game.Console == "GameCube" && Services.Triforce.TriforceDisc.Detect(AppPaths.FromStoragePath(_game.RomPath)) != null;
+
+        private void LoadTriforceControls()
+        {
+            if (_game.Console != "GameCube") { _triforce = null; return; }
+            try
+            {
+                var t = new TriforceBindings();
+                var rows = Services.Triforce.TriforceControls.Rows;
+                for (int port = 0; port < 4; port++)
+                {
+                    var pc = _configService.GetInputConfiguration($"{_game.Console}_P{port + 1}");
+                    if (port == 0 && pc.ControllerMappings.Count == 0 && pc.KeyboardMappings.Count == 0)
+                        pc = _configService.GetInputConfiguration(_game.Console);   // legacy single-player saves
+                    t.Pad[port] = new uint[rows.Length][];
+                    for (int r = 0; r < rows.Length; r++)
+                    {
+                        string? id = pc.ControllerMappings.FirstOrDefault(m =>
+                            string.Equals(m.ButtonName, rows[r], StringComparison.OrdinalIgnoreCase))?.InputIdentifier;
+                        var ids = Services.Triforce.TriforceControls.ParseController(id);
+                        if (ids.Length == 0)
+                            ids = Services.Triforce.TriforceControls.ParseController(Services.Triforce.TriforceControls.DefaultController(rows[r]));
+                        t.Pad[port][r] = ids.Select(x => (uint)x).ToArray();
+                    }
+                    if (port != 0) continue;
+                    for (int r = 0; r < rows.Length; r++)
+                    {
+                        string? id = pc.KeyboardMappings.FirstOrDefault(m =>
+                            string.Equals(m.ButtonName, rows[r], StringComparison.OrdinalIgnoreCase))?.InputIdentifier;
+                        var names = Services.Triforce.TriforceControls.ParseKeyboard(id);
+                        if (names.Length == 0)
+                            names = Services.Triforce.TriforceControls.ParseKeyboard(Services.Triforce.TriforceControls.DefaultKeyboard(rows[r]));
+                        var keys = names.Select(n => Enum.TryParse<Key>(n, out var k) ? (int)k : -1).ToArray();
+                        t.Keys[r] = keys.Any(k => k < 0) ? Array.Empty<int>() : keys;   // an unknown key disables the row's keyboard half
+                    }
+                }
+                Array.Clear(_triKeyHeld);
+                _triforce = t;
+                System.Diagnostics.Trace.WriteLine("[Triforce] rows P1: " + string.Join(", ", rows.Select((r, i) =>
+                    $"{r} pad {string.Join("+", t.Pad[0][i])} keys {string.Join("+", t.Keys[i])}")));
+            }
+            catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[Triforce] loading the cabinet switches failed: {ex.Message}"); }
+        }
+
+        private bool TriforceHeld(uint port, int row)
+        {
+            var t = _triforce;
+            if (t == null || port >= 4) return false;
+            var ctl = _controllers[port];
+            var pad = t.Pad[port][row];
+            if (ctl != null && ctl.IsConnected && pad.Length > 0)
+            {
+                bool all = true;
+                foreach (uint id in pad) if (!IsChordHalfHeld(ctl, id)) { all = false; break; }
+                if (all) return true;
+            }
+            if (port != 0) return false;
+            var keys = t.Keys[row];
+            if (keys.Length == 0) return false;
+            foreach (int k in keys) if (k >= _triKeyHeld.Length || !_triKeyHeld[k]) return false;
+            return true;
+        }
+
+        // GameCube: RetroPad Select and L are the Triforce Coin and Test switches in
+        // dolphin_libretro, so they come only from the Triforce rows (an unmapped pad's LB
+        // would otherwise open the operator menu). Service presses L3 + R3 on top of the pad.
+        private void TriforceOverride(uint port, uint id, ref bool pressed)
+        {
+            if (_triforce == null) return;
+            if (id == JOYPAD_SELECT) pressed = TriforceHeld(port, 0);
+            else if (id == JOYPAD_L) pressed = TriforceHeld(port, 1);
+            else if ((id == JOYPAD_L3 || id == JOYPAD_R3) && TriforceHeld(port, 2)) pressed = true;
+        }
+
         private void LoadKeyboardMappings()
         {
             try
@@ -6224,6 +6326,7 @@ namespace Emutastic.Views
             // Start, say) still counts.
             if (_diskSwapKeyA >= 0 && (int)key == _diskSwapKeyA) _diskSwapKeyAHeld = pressed;
             if (_diskSwapKeyB >= 0 && (int)key == _diskSwapKeyB) _diskSwapKeyBHeld = pressed;
+            if ((uint)key < (uint)_triKeyHeld.Length) _triKeyHeld[(int)key] = pressed;
 
             // Joypad buttons and sticks: the built-in keys with the Preferences
             // binds over them (KeyboardBindings.Resolve, loaded in LoadKeyboardMappings).
@@ -7168,6 +7271,7 @@ namespace Emutastic.Views
             {
                 var raConfig = _configService.GetRetroAchievementsConfiguration();
                 if (!raConfig.IsConfigured || RetroAchievementsClient.GetConsoleId(_game.Console) == 0) return;
+                if (IsTriforceDisc) return;   // no achievement session for arcade discs (InitRetroAchievements)
                 var (hardcore, reason) = HardcoreLaunchPolicy.Evaluate(
                     raConfig.HardcoreMode, _game.Console, Services.HdPackService.ActiveModHasRomPatch(_game));
                 _raHardcoreIntent = hardcore;
@@ -7255,6 +7359,20 @@ namespace Emutastic.Views
                 {
                     System.Diagnostics.Trace.WriteLine($"[RA] No RA console ID for '{_game.Console}' — skipping.");
                     Dispatcher.BeginInvoke(() => _transientMsg = $"RetroAchievements: {_game.Console} not supported");
+                    return;
+                }
+
+                // Triforce arcade discs share the GameCube format, but RetroAchievements covers only
+                // the home console's library: asking it would only ever come back "not in database".
+                if (IsTriforceDisc)
+                {
+                    System.Diagnostics.Trace.WriteLine("[RA] Triforce arcade disc — RetroAchievements has no sets for these; skipping.");
+                    try
+                    {
+                        _game.RALastLaunchOutcome = "not_supported";
+                        _db?.UpdateRALastLaunchOutcome(_game.Id, "not_supported");
+                    }
+                    catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"[RA] Persist outcome failed: {ex.Message}"); }
                     return;
                 }
 
@@ -8590,6 +8708,7 @@ namespace Emutastic.Views
                 { Owner = this };
             win.ShowDialog();
             LoadKeyboardMappings();
+            LoadTriforceControls();
             foreach (var c in _controllers) c?.ReloadInputConfiguration();
             ResetOverlayTimer();
         }
