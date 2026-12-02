@@ -154,13 +154,16 @@ namespace Emutastic.Services
                 // ── GameCube (Dolphin libretro) ──────────────────────────────────
                 // GC L/R are analog triggers with a digital click at full travel.
                 // Dolphin wires them to L2/R2 (analog via ANALOG_BUTTON index,
-                // digital via JOYPAD). GC Z (digital shoulder) goes to L.
+                // digital via JOYPAD). GC Z (digital shoulder) is RetroPad R: that is
+                // where dolphin_libretro reads it (Input.cpp, "Z" = JOYPAD_R). RetroPad L
+                // is the Triforce Test switch, so Z sent there opened arcade test menus
+                // and never reached a GameCube game.
                 case "GameCube":
                     return n switch
                     {
                         "a" => JOYPAD_A, "b" => JOYPAD_B,
                         "x" => JOYPAD_X, "y" => JOYPAD_Y,
-                        "l" => JOYPAD_L2, "r" => JOYPAD_R2, "z" => JOYPAD_L,
+                        "l" => JOYPAD_L2, "r" => JOYPAD_R2, "z" => JOYPAD_R,
                         "start" => JOYPAD_START,
                         "up" => JOYPAD_UP, "down" => JOYPAD_DOWN,
                         "left" => JOYPAD_LEFT, "right" => JOYPAD_RIGHT,
