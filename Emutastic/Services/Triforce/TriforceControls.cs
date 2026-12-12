@@ -20,7 +20,10 @@ namespace Emutastic.Services.Triforce
         public const string Service = "Service";
         public static readonly string[] Rows = { Coin, Test, Service };
 
-        public static bool IsRow(string? name) => name != null && Rows.Contains(name, StringComparer.OrdinalIgnoreCase);
+        /// <summary>Whether a button row is a cabinet switch. Only GameCube has them: the Arcade
+        /// controls have a Coin row of their own, an ordinary button.</summary>
+        public static bool IsRow(string? console, string? name)
+            => console == "GameCube" && name != null && Rows.Contains(name, StringComparer.OrdinalIgnoreCase);
 
         // Libretro button ids: 2 Back/Select, 3 Start, 14 L3, 15 R3.
         // Test is a combination so a stray press mid-race cannot open the operator menu.

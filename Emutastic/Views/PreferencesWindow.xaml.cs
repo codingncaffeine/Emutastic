@@ -766,7 +766,7 @@ namespace Emutastic.Views
             if (id.Contains('+')) return null;
             foreach (var m in _mappings.Values)
             {
-                if (Services.Triforce.TriforceControls.IsRow(m.ButtonName) || !string.IsNullOrEmpty(m.ChordIdentifier)) continue;
+                if (Services.Triforce.TriforceControls.IsRow(_currentConsole, m.ButtonName) || !string.IsNullOrEmpty(m.ChordIdentifier)) continue;
                 if (LibretroInput.GetButtonId(m.ButtonName, _currentConsole) == uint.MaxValue) continue;
                 bool same = _isKeyboardMode ? m.Key != Key.None && m.Key.ToString() == id
                                             : m.InputType == Services.InputType.Controller && m.ControllerButtonId.ToString() == id;
@@ -774,7 +774,7 @@ namespace Emutastic.Views
             }
             if (_isKeyboardMode && Enum.TryParse<Key>(id, out var key))
                 foreach (var row in _rows)
-                    if (!Services.Triforce.TriforceControls.IsRow(row.ButtonName) && !_mappings.ContainsKey(row.ButtonName)
+                    if (!Services.Triforce.TriforceControls.IsRow(_currentConsole, row.ButtonName) && !_mappings.ContainsKey(row.ButtonName)
                         && BuiltInKeyFor(row.ButtonName) == key)
                         return row.ButtonName;
             return null;
@@ -806,7 +806,7 @@ namespace Emutastic.Views
             if (!_isKeyboardMode || _waitingRowIndex < 0) return;
             var key = KeyboardBindings.RealKey(e);
             string row = _rows[_waitingRowIndex].ButtonName;
-            if (!Services.Triforce.TriforceControls.IsRow(row) || _chordFirstKey != key) return;
+            if (!Services.Triforce.TriforceControls.IsRow(_currentConsole, row) || _chordFirstKey != key) return;
             e.Handled = true;
             CommitTriforceRow(row, key.ToString(), KeyToDisplayString(key));
         }
@@ -831,7 +831,7 @@ namespace Emutastic.Views
                 return;
             }
 
-            if (Services.Triforce.TriforceControls.IsRow(row.ButtonName))
+            if (Services.Triforce.TriforceControls.IsRow(_currentConsole, row.ButtonName))
             {
                 RefreshTriforceRow(row);
                 return;
@@ -967,7 +967,7 @@ namespace Emutastic.Views
 
             // Triforce rows: the first key waits; a second key while it is held makes a combination,
             // letting go of it alone binds it alone (OnPreviewKeyUp).
-            if (Services.Triforce.TriforceControls.IsRow(btnName))
+            if (Services.Triforce.TriforceControls.IsRow(_currentConsole, btnName))
             {
                 if (_chordFirstKey == null)
                 {
@@ -1016,7 +1016,7 @@ namespace Emutastic.Views
                 // Triforce rows: hold one control and press a second for a combination; let go of
                 // the first alone to bind it alone.
                 string tRow = _rows[_waitingRowIndex].ButtonName;
-                if (Services.Triforce.TriforceControls.IsRow(tRow))
+                if (Services.Triforce.TriforceControls.IsRow(_currentConsole, tRow))
                 {
                     string name = Services.Triforce.TriforceControls.PadName((int)buttonId);
                     if (isPressed)

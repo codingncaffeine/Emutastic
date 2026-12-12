@@ -68,6 +68,16 @@ namespace Emutastic
 
                 Check("GameCube magic seen on a plain .iso", TriforceDisc.IsGameCubeDiscImage(Path.Combine(dir, "b.iso")));
                 Check("GameCube magic absent on a non-GC .iso", !TriforceDisc.IsGameCubeDiscImage(Path.Combine(dir, "e.iso")));
+
+                // A cabinet switch is left out of the button map, so no console's ordinary button may
+                // count as one (the Arcade controls have a Coin row of their own).
+                var taken = new List<string>();
+                foreach (var (console, def) in Configuration.ControllerDefinitions.AllControllers)
+                    foreach (var button in def.Buttons)
+                        if (TriforceControls.IsRow(console, button.Name)) taken.Add($"{console}/{button.Name}");
+                Check($"no console's button row is taken for a cabinet switch (got {(taken.Count == 0 ? "none" : string.Join(", ", taken))})", taken.Count == 0);
+                foreach (string row in TriforceControls.Rows)
+                    Check($"GameCube {row} is a cabinet switch", TriforceControls.IsRow("GameCube", row));
             }
             finally
             {
