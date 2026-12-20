@@ -4,7 +4,7 @@
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-A full-featured multi-system emulator frontend for Windows — built with WPF and .NET 8 — that turns your game collection into a clean, console-organized library spanning **37 systems** from the 8-bit era through **PlayStation 3**, with your **Windows games and apps** on the same shelf. Emulation is handled by [libretro](https://www.libretro.com/) cores loaded at runtime; no cores or BIOS files are bundled.
+A full-featured multi-system emulator frontend for Windows — built with WPF and .NET 8 — that turns your game collection into a clean, console-organized library spanning **over 30 systems** from the 8-bit era through **PlayStation 3**, with your **Windows games and apps** on the same shelf. Emulation is handled by [libretro](https://www.libretro.com/) cores loaded at runtime; no cores or BIOS files are bundled.
 
 **Two ways to play:** a full-power desktop library at your monitor, or **EmuTV** — a controller-only, big-screen mode for the couch.
 
@@ -12,7 +12,7 @@ Also available for [Linux](https://github.com/codingncaffeine/Emutastic-For-Linu
 
 ## Highlights
 
-- 🎮 **37 systems** — 8-bit classics through **PlayStation 3** (PS2 via LRPS2, PS3 via RPCS3)
+- 🎮 **Over 30 systems** — 8-bit classics through **PlayStation 3** (PS2 via LRPS2, PS3 via RPCS3)
 - 🪟 **Windows games and apps** — add programs, shortcuts and Steam links to their own **Windows** category and launch them from the library or EmuTV
 - 🗂️ **Clean, console-organized library** with box art and rich metadata (OpenVGDB + ScreenScraper), and a sidebar you can reorder and trim to the consoles you use
 - 🏆 **RetroAchievements** — full hardcore-mode compliance, in-game unlock toasts, and per-game stats
@@ -51,7 +51,7 @@ It renders **[ES-DE](https://es-de.org/) themes** out of the box — carousels, 
 ## Supported Systems
 
 <details>
-<summary><strong>37 systems across 11 manufacturers</strong> (click to expand)</summary>
+<summary><strong>Over 30 systems</strong> (click to expand)</summary>
 
 | System | Tag | Core (priority order) | BIOS |
 |---|---|---|---|
@@ -59,7 +59,7 @@ It renders **[ES-DE](https://es-de.org/) themes** out of the box — carousels, 
 | Famicom Disk System | FDS | nestopia | `disksys.rom` |
 | SNES | SNES | snes9x → bsnes → bsnes-hd beta | No |
 | Nintendo 64 | N64 | parallel_n64 → mupen64plus_next | No |
-| GameCube | GameCube | dolphin | No |
+| GameCube (+ Triforce arcade discs) | GameCube | dolphin | No (Triforce: `segaboot.gcm`, user-provided) |
 | Game Boy | GB | mgba → gambatte → sameboy | No |
 | Game Boy Color | GBC | mgba → gambatte → sameboy | No |
 | Game Boy Advance | GBA | mgba | Optional |
@@ -92,6 +92,7 @@ It renders **[ES-DE](https://es-de.org/) themes** out of the box — carousels, 
 | Vectrex | Vectrex | vecx | No |
 | 3DO | 3DO | opera | Any of `panafz10.bin` (Panasonic) / `panafz1j.bin` (JP) / `goldstar.bin` (GoldStar) |
 | Philips CD-i | CDi | same_cdi | No |
+| Commodore 64 | C64 | Kernal64 (our own core, from its GitHub releases) | `kernal64/basic.901226-01.bin`, `kernal64/kernal.901227-03.bin`, `kernal64/characters.901225-01.bin` (or `64c.251913-01.bin` for the first two) |
 
 Alongside them, **Windows** (tag `Windows`) holds your own PC games and apps. They run as the programs they are — no core, no BIOS.
 
@@ -281,6 +282,7 @@ Emulation is handled by libretro cores maintained by their upstream authors. Emu
 | Gearcoleco | Ignacio Sánchez (drhelius) |
 | Genesis Plus GX | Eke-Eke |
 | Geolith | R. Danbrook (rdanbrook) |
+| Kernal64 (Commodore 64, our own core) | codingncaffeine |
 | Kronos | Kronos team |
 | LRPS2 | PCSX2 team / libretro maintenance |
 | melonDS | Arisotura |
