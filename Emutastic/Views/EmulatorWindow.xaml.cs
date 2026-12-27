@@ -542,6 +542,7 @@ namespace Emutastic.Views
         private DiskGetNumImages_t?  _diskGetNumImages;
         private DiskAddImageIndex_t? _diskAddImageIndex;
         private bool _diskControlAvailable = false;
+        private int _nextDiskAsked;   // the overlay's Next Disk button, for the emu thread
 
         // Frontend-side disk-swap action — always a CHORD (two inputs held together)
         // so it never steals a gameplay button. Default chord is L3 + Start (L3 is
@@ -585,7 +586,7 @@ namespace Emutastic.Views
         private static readonly HashSet<string> DiskCapableConsoles =
             new(StringComparer.OrdinalIgnoreCase)
             {
-                "FDS", "PS1", "Saturn", "SegaCD", "Amiga",
+                "FDS", "PS1", "Saturn", "SegaCD", "Amiga", "C64",
             };
         public static bool ConsoleSupportsDiskSwap(string console)
             => !string.IsNullOrEmpty(console) && DiskCapableConsoles.Contains(console);
@@ -1428,6 +1429,9 @@ namespace Emutastic.Views
 
             // Per-game launch overrides resolved from this disc or ROM — after the saved values.
             _consoleHandler.ApplyPerGameCoreOptions(AppPaths.FromStoragePath(_game.RomPath), _coreOptions);
+
+            // This game's NTSC or PAL choice wins over the option shared by every C64 game.
+            Services.C64VideoStandard.Apply(_game.Console, Services.C64VideoStandard.Get(_game.Id), _coreOptions);
 
             // N64: force ParaLLEl-RDP — other plugins (glide64, rice, angrylion) are broken/slow.
             // This overrides any legacy config that may still have a different plugin saved.
@@ -4944,6 +4948,8 @@ namespace Emutastic.Views
 
         private void PollDiskSwap()
         {
+            if (System.Threading.Interlocked.Exchange(ref _nextDiskAsked, 0) != 0) SwapToNextDisk();
+
             // Controller chord: user binding takes precedence; otherwise default L3+Start.
             uint cA = _diskSwapCtrlA != uint.MaxValue ? _diskSwapCtrlA : DEFAULT_DISK_SWAP_CTRL_A;
             uint cB = _diskSwapCtrlB != uint.MaxValue ? _diskSwapCtrlB : DEFAULT_DISK_SWAP_CTRL_B;
@@ -8406,6 +8412,8 @@ namespace Emutastic.Views
             if (OverlayMenu.Visibility == Visibility.Visible)
             {
                 if (_game?.Console == "N64") UpdatePakLabel();
+                // A computer's keys all go to the machine, so the swap has a button here besides the controller's chord.
+                OverlayNextDiskBtn.Visibility = IsComputer && _diskControlAvailable ? Visibility.Visible : Visibility.Collapsed;
                 OverlayVisualsBtn.Visibility = (_consoleHandler?.GetVisualOptions(_coreOptions).Count ?? 0) > 0
                     ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -8792,6 +8800,13 @@ namespace Emutastic.Views
                 _          => current,
             };
             OverlayPakBtn.Content = $"P1 Pak: {label}";
+        }
+
+        private void OverlayNextDisk_Click(object sender, RoutedEventArgs e)
+        {
+            System.Threading.Interlocked.Exchange(ref _nextDiskAsked, 1);
+            OverlayMenu.Visibility = Visibility.Collapsed;
+            ResetOverlayTimer();
         }
 
         private void OverlayPak_Click(object sender, RoutedEventArgs e)

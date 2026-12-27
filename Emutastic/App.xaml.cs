@@ -149,6 +149,20 @@ namespace Emutastic
                 return;
             }
 
+            // Zipped Commodore 64 games and their disk lists, the per-game NTSC or PAL choice:
+            //   Emutastic.exe --selftest-c64-archives [report.log]   (no window; exit code 0 = all passed)
+            int c64TestIdx = Array.FindIndex(e.Args,
+                a => string.Equals(a, "--selftest-c64-archives", StringComparison.OrdinalIgnoreCase));
+            if (c64TestIdx >= 0)
+            {
+                string? report = c64TestIdx + 1 < e.Args.Length
+                                 && !e.Args[c64TestIdx + 1].StartsWith("--", StringComparison.Ordinal)
+                    ? e.Args[c64TestIdx + 1]
+                    : null;
+                Environment.Exit(Services.C64ArchiveSelfTest.Run(report));
+                return;
+            }
+
             // Triforce arcade disc detection on synthetic images and SegaBoot recognition:
             //   Emutastic.exe --selftest-triforce [report.log]   (no window; exit code 0 = all passed)
             int triTestIdx = Array.FindIndex(e.Args,

@@ -33,6 +33,9 @@ namespace Emutastic.Services
             try
             {
                 string outputDir = AppPaths.GetFolder("ExtractedRoms", console);
+                if (console.Equals("C64", StringComparison.OrdinalIgnoreCase))
+                    return C64Archive.Extract(archivePath, outputDir);   // several disks are one game
+
                 using var archive = RomArchive.Open(archivePath);
 
                 IRomArchiveEntry? romEntry = null;

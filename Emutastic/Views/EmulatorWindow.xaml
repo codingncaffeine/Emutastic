@@ -492,6 +492,11 @@
                                         Visibility="Collapsed"
                                         Style="{StaticResource OverlayMenuItemStyle}"
                                         Click="OverlayScreenLayout_Click"/>
+                                <Button x:Name="OverlayNextDiskBtn"
+                                        Content="Next Disk"
+                                        Visibility="Collapsed"
+                                        Style="{StaticResource OverlayMenuItemStyle}"
+                                        Click="OverlayNextDisk_Click"/>
                                 <Button x:Name="OverlayPakBtn"
                                         Visibility="Collapsed"
                                         Style="{StaticResource OverlayMenuItemStyle}"

@@ -2393,6 +2393,19 @@ namespace Emutastic
                     var w = new Views.HardDriveWindow(game, _coreManager.GetCorePathForGame(game) ?? "") { Owner = this };
                     if (w.ShowDialog() == true && w.Result != null) _vm.SetStatus(w.Result, autoClear: true);
                 }));
+                string current = Services.C64VideoStandard.Get(game.Id);
+                var videoItem = new MenuItem { Header = "📺  Video Standard" };
+                foreach (var (value, label) in Services.C64VideoStandard.Choices)
+                {
+                    var choice = new MenuItem { Header = label, IsChecked = current == value };
+                    choice.Click += (_, _) =>
+                    {
+                        Services.C64VideoStandard.Set(game.Id, value);
+                        _vm.SetStatus($"{game.Title}: {label}, from the next launch", autoClear: true);
+                    };
+                    videoItem.Items.Add(choice);
+                }
+                menu.Items.Add(videoItem);
             }
 
             // ── Mods: ROM hack patches + enhancement packs, one entry point ──

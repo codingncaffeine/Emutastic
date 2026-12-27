@@ -54,6 +54,44 @@ namespace Emutastic.Services
         public sealed record DiscEntry(string Path, int DiscNumber);
         public sealed record Bundle(string GroupKey, string BaseTitle, List<DiscEntry> Discs);
 
+        // Commodore 64 floppies: "(Disk 1)", "(Disk 1 Side B)", "(Disk 1 of 2)(Side A)", "(Side A)", "(Side 1)".
+        private static readonly Regex FloppyDiskTag = new(
+            @"[\s_]*\(\s*dis[ck]\s*(\d+)(?:\s*of\s*\d+)?(?:[\s,\-]*side\s*([a-d]|\d+))?\s*\)",
+            RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex FloppySideTag = new(
+            @"[\s_]*\(\s*side\s*([a-d]|\d+)\s*\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private const int FloppySidesPerDisk = 100;   // DiscNumber = disk x this + side
+
+        private static bool ParseFloppyName(string name, out string baseTitle, out int number)
+        {
+            static int Side(string s) => char.IsLetter(s[0]) ? char.ToLowerInvariant(s[0]) - 'a' + 1 : int.TryParse(s, out int n) ? n : 0;
+            int disk = 1, side = 1;
+            var d = FloppyDiskTag.Match(name);
+            baseTitle = d.Success ? name.Remove(d.Index, d.Length) : name;
+            var s = FloppySideTag.Match(baseTitle);
+            if (s.Success) { baseTitle = baseTitle.Remove(s.Index, s.Length); side = Side(s.Groups[1].Value); }
+            else if (d.Success && d.Groups[2].Success) side = Side(d.Groups[2].Value);
+            baseTitle = baseTitle.Trim();
+            bool ok = d.Success || s.Success;
+            if (d.Success && !int.TryParse(d.Groups[1].Value, out disk)) ok = false;
+            number = disk * FloppySidesPerDisk + side;
+            return ok && side is > 0 and < FloppySidesPerDisk && baseTitle.Length > 0;
+        }
+
+        // Every disk from 1 on, and every side of each from its first on, once each.
+        private static bool FloppiesComplete(List<DiscEntry> sorted)
+        {
+            int disk = 0, side = 0;
+            foreach (var d in sorted)
+            {
+                int dk = d.DiscNumber / FloppySidesPerDisk, sd = d.DiscNumber % FloppySidesPerDisk;
+                if (dk == disk && sd == side + 1) side = sd;
+                else if (dk == disk + 1 && sd == 1) { disk = dk; side = 1; }
+                else return false;
+            }
+            return true;
+        }
+
         /// <summary>
         /// Group disc files in the given list by base title (filename minus the
         /// disc tag). Returns one bundle per group with 2+ discs; single-disc
@@ -66,6 +104,15 @@ namespace Emutastic.Services
             foreach (string path in filePaths)
             {
                 string ext = Path.GetExtension(path);
+                if (C64Archive.IsDiskImage(path))
+                {
+                    if (!ParseFloppyName(Path.GetFileNameWithoutExtension(path), out string floppyTitle, out int number)) continue;
+                    string floppyKey = $"{Path.GetDirectoryName(path)}|{floppyTitle}|{ext}".ToLowerInvariant();
+                    if (!groups.TryGetValue(floppyKey, out var floppies))
+                        groups[floppyKey] = floppies = new Bundle(floppyKey, floppyTitle, new List<DiscEntry>());
+                    floppies.Discs.Add(new DiscEntry(path, number));
+                    continue;
+                }
                 if (!DiscExtensions.Contains(ext)) continue;
                 if (ext.Equals(".m3u", StringComparison.OrdinalIgnoreCase)) continue; // skip existing playlists
 
@@ -110,8 +157,9 @@ namespace Emutastic.Services
             {
                 if (b.Discs.Count < 2) continue;
                 b.Discs.Sort((a, c) => a.DiscNumber.CompareTo(c.DiscNumber));
-                bool contiguousFromOne = true;
-                for (int i = 0; i < b.Discs.Count; i++)
+                bool floppy = C64Archive.IsDiskImage(b.Discs[0].Path);
+                bool contiguousFromOne = !floppy || FloppiesComplete(b.Discs);
+                for (int i = 0; !floppy && i < b.Discs.Count; i++)
                 {
                     if (b.Discs[i].DiscNumber != i + 1) { contiguousFromOne = false; break; }
                 }

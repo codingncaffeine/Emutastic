@@ -711,7 +711,8 @@ namespace Emutastic.Services
                     if (!RomService.IsRomFile(file)) continue;
                     if (_batchSkipSet.Contains(file)) continue; // skip individual discs that were bundled
                     string pathToImport = await ResolveImportPathAsync(file, _activeHintedConsole);
-                    await ImportRomFileAsync(pathToImport, _activeHintedConsole, Path.GetFileName(pathToImport));
+                    await ImportRomFileAsync(pathToImport, _activeHintedConsole, Path.GetFileName(pathToImport),
+                        originalSourcePath: file);
                     Interlocked.Increment(ref _progressCurrent);
                     ProgressChanged?.Invoke(_progressCurrent, _progressTotal);
                 }
@@ -842,7 +843,8 @@ namespace Emutastic.Services
             if (!string.IsNullOrEmpty(_activeHintedConsole) && _activeHintedConsole != "All Games")
             {
                 string resolved = await ResolveImportPathAsync(romPath, _activeHintedConsole);
-                await ImportRomFileAsync(resolved, _activeHintedConsole, Path.GetFileName(resolved));
+                await ImportRomFileAsync(resolved, _activeHintedConsole, Path.GetFileName(resolved),
+                    originalSourcePath: romPath);
                 return;
             }
 
@@ -1113,6 +1115,13 @@ namespace Emutastic.Services
                     // would only ever fail to launch (e.g. a PC-based arcade game zipped up).
                     ImportLog($"[{fileName}] SKIPPED — archive holds no GameCube or Triforce disc image");
                     StatusChanged?.Invoke($"Skipped {fileName} — it holds no GameCube or Triforce disc image");
+                    return;
+                }
+                else if (console == "C64")
+                {
+                    // Kernal64 does not open archives.
+                    ImportLog($"[{fileName}] SKIPPED — archive holds no C64 disk image and not exactly one other C64 file");
+                    StatusChanged?.Invoke($"Skipped {fileName} — it holds no Commodore 64 disk, or several programs; extract it first");
                     return;
                 }
                 else
@@ -1730,6 +1739,8 @@ namespace Emutastic.Services
                 // the extracted path was being stored as the game's RomPath, leading to
                 // "ROM file not found" the next time the user launched the game.
                 string outputDir = AppPaths.GetFolder("ExtractedRoms", console);
+                if (console == "C64")
+                    return C64Archive.Extract(archivePath, outputDir);   // several disks are one game
 
                 using var archive = RomArchive.Open(archivePath);
 
