@@ -69,6 +69,15 @@ namespace Emutastic.Services
                 C64VideoStandard.Apply("C64", "ntsc", options);
                 Check(options[C64VideoStandard.OptionKey] == "ntsc", "video standard NTSC wins over the shared option");
                 Check(Bundle("Game (Disc 1).cue", "Game (Disc 2).cue").Length == 1, "CDs are still bundled");
+                string gone = Path.Combine(root, "gone.nib");
+                var known = C64Archive.InLibrary(new[]
+                {
+                    new Models.Game { Console = "C64", RomPath = sidesZip, OriginalSourcePath = "" },
+                    new Models.Game { Console = "C64", RomPath = one!, OriginalSourcePath = "launched.zip" },
+                    new Models.Game { Console = "C64", RomPath = gone, OriginalSourcePath = "gone.zip" },
+                    new Models.Game { Console = "NES", RomPath = one!, OriginalSourcePath = "other.zip" },
+                });
+                Check(known.SetEquals(new[] { sidesZip, "launched.zip" }), "archives already in the library are known, except when the game's file is gone");
             }
             catch (Exception ex) { Check(false, "threw " + ex); }
             finally { try { Directory.Delete(root, true); } catch { } }

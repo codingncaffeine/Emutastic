@@ -22,6 +22,16 @@ namespace Emutastic.Services
             DiskExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
+        /// The archives that C64 games in the library came from. A game whose own file is gone doesn't count, so
+        /// importing its archive again brings it back.
+        /// </summary>
+        public static HashSet<string> InLibrary(IEnumerable<Models.Game> games) =>
+            games.Where(g => g.Console == "C64" && File.Exists(g.RomPath))
+                .SelectMany(g => new[] { g.RomPath, g.OriginalSourcePath })
+                .Where(p => !string.IsNullOrEmpty(p) && ZipRomExtractor.IsArchiveExtension(Path.GetExtension(p)))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
         /// The file to launch (the only medium in the archive, or the playlist of its disks), unpacked under
         /// <paramref name="outputRoot"/>; null when the archive holds no C64 medium, or several that are not disks.
         /// </summary>
