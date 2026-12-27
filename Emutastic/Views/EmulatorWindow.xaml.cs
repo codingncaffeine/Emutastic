@@ -543,6 +543,7 @@ namespace Emutastic.Views
         private DiskAddImageIndex_t? _diskAddImageIndex;
         private bool _diskControlAvailable = false;
         private int _nextDiskAsked;   // the overlay's Next Disk button, for the emu thread
+        private int _skipLoadingAsked;   // the overlay's Skip Loading button, for the emu thread
 
         // Frontend-side disk-swap action — always a CHORD (two inputs held together)
         // so it never steals a gameplay button. Default chord is L3 + Start (L3 is
@@ -568,8 +569,6 @@ namespace Emutastic.Views
         // Default controller chord when user has no binding: L3 (14) + Start (3).
         private const uint DEFAULT_DISK_SWAP_CTRL_A = 14;
         private const uint DEFAULT_DISK_SWAP_CTRL_B = 3;
-        private System.Windows.Threading.DispatcherTimer? _diskStatusRevertTimer;
-        private string? _diskStatusPrevText;
         // Consoles whose cores typically register the disk control interface.
         // Used to decide whether to show the Disk Swap row in Preferences.
         // Cores verified to register the libretro disk-control interface (or, for
@@ -3349,12 +3348,24 @@ namespace Emutastic.Views
             }
             try
             {
+                if (baseCmd == RETRO_ENVIRONMENT_SET_MESSAGE) return OnCoreMessage(data);
                 return OnEnvironmentBody(cmd, baseCmd, data);
             }
             catch
             {
                 return false;
             }
+        }
+
+        // Kernal64 tells the player what it does this way (loading skipped, a saved state of another video chip,
+        // missing system files). Kept out of OnEnvironmentBody: with this in it, the runtime ended the process with
+        // "Invalid Program" when a core made its first calls.
+        private bool OnCoreMessage(IntPtr data)
+        {
+            if (data == IntPtr.Zero || _game?.Console != "C64") return false;
+            string? message = Marshal.PtrToStringUTF8(Marshal.ReadIntPtr(data));
+            if (!string.IsNullOrWhiteSpace(message)) ShowDiskStatus(message);
+            return true;
         }
 
         private bool OnEnvironmentBody(uint cmd, uint baseCmd, IntPtr data)
@@ -4949,6 +4960,8 @@ namespace Emutastic.Views
         private void PollDiskSwap()
         {
             if (System.Threading.Interlocked.Exchange(ref _nextDiskAsked, 0) != 0) SwapToNextDisk();
+            if (System.Threading.Interlocked.Exchange(ref _skipLoadingAsked, 0) != 0 && _core != null)
+                Services.C64SkipLoading.Toggle(_core.NativeHandle);
 
             // Controller chord: user binding takes precedence; otherwise default L3+Start.
             uint cA = _diskSwapCtrlA != uint.MaxValue ? _diskSwapCtrlA : DEFAULT_DISK_SWAP_CTRL_A;
@@ -5117,13 +5130,13 @@ namespace Emutastic.Views
         // Save/load hotkey feedback that shows OVER the game, so it's visible in
         // fullscreen (where the status-bar StatusText is collapsed to zero height).
         private System.Windows.Threading.DispatcherTimer? _hotkeyToastTimer;
-        private void ShowHotkeyToast(string text)
+        private void ShowHotkeyToast(string text, int seconds = 2)
         {
             HotkeyToastText.Text   = text;
             HotkeyToast.Visibility = Visibility.Visible;
             _hotkeyToastTimer ??= new System.Windows.Threading.DispatcherTimer();
             _hotkeyToastTimer.Stop();
-            _hotkeyToastTimer.Interval = TimeSpan.FromSeconds(2);
+            _hotkeyToastTimer.Interval = TimeSpan.FromSeconds(seconds);
             _hotkeyToastTimer.Tick -= HotkeyToastTick;
             _hotkeyToastTimer.Tick += HotkeyToastTick;
             _hotkeyToastTimer.Start();
@@ -5134,40 +5147,10 @@ namespace Emutastic.Views
             HotkeyToast.Visibility = Visibility.Collapsed;
         }
 
-        // Show a transient disk-swap status message and auto-revert after 3 s.
-        // Called from EmuThread (SwapToNextDisk) — marshals to UI thread.
-        private void ShowDiskStatus(string message)
-        {
-            Dispatcher.BeginInvoke(new Action(() =>
-            {
-                try
-                {
-                    if (_diskStatusRevertTimer == null || !_diskStatusRevertTimer.IsEnabled)
-                        _diskStatusPrevText = StatusText.Text;
-                    StatusText.Text = message;
-
-                    _diskStatusRevertTimer ??= new System.Windows.Threading.DispatcherTimer
-                        { Interval = TimeSpan.FromSeconds(3) };
-                    _diskStatusRevertTimer.Tick -= DiskStatusRevertTick;
-                    _diskStatusRevertTimer.Tick += DiskStatusRevertTick;
-                    _diskStatusRevertTimer.Stop();
-                    _diskStatusRevertTimer.Start();
-                }
-                catch { }
-            }));
-        }
-
-        private void DiskStatusRevertTick(object? sender, EventArgs e)
-        {
-            try
-            {
-                _diskStatusRevertTimer?.Stop();
-                if (!string.IsNullOrEmpty(_diskStatusPrevText))
-                    StatusText.Text = _diskStatusPrevText!;
-                _diskStatusPrevText = null;
-            }
-            catch { }
-        }
+        // A disk-swap or core message. Shown over the game: the status bar's text is replaced by the frame rate
+        // within a second, and hidden in fullscreen. Any thread.
+        private void ShowDiskStatus(string message) =>
+            Dispatcher.BeginInvoke(() => ShowHotkeyToast(message, 3));
 
         // FDS / NES disk swap is done by injecting JOYPAD_L on port 0 (NES libretro
         // cores convention: Nestopia, Mesen, FCEUmm all use this — none of them
@@ -8414,6 +8397,8 @@ namespace Emutastic.Views
                 if (_game?.Console == "N64") UpdatePakLabel();
                 // A computer's keys all go to the machine, so the swap has a button here besides the controller's chord.
                 OverlayNextDiskBtn.Visibility = IsComputer && _diskControlAvailable ? Visibility.Visible : Visibility.Collapsed;
+                OverlaySkipLoadingBtn.Visibility = _game?.Console == "C64" && _core != null && Services.C64SkipLoading.Supported(_core.NativeHandle)
+                    ? Visibility.Visible : Visibility.Collapsed;
                 OverlayVisualsBtn.Visibility = (_consoleHandler?.GetVisualOptions(_coreOptions).Count ?? 0) > 0
                     ? Visibility.Visible : Visibility.Collapsed;
             }
@@ -8805,6 +8790,13 @@ namespace Emutastic.Views
         private void OverlayNextDisk_Click(object sender, RoutedEventArgs e)
         {
             System.Threading.Interlocked.Exchange(ref _nextDiskAsked, 1);
+            OverlayMenu.Visibility = Visibility.Collapsed;
+            ResetOverlayTimer();
+        }
+
+        private void OverlaySkipLoading_Click(object sender, RoutedEventArgs e)
+        {
+            System.Threading.Interlocked.Exchange(ref _skipLoadingAsked, 1);
             OverlayMenu.Visibility = Visibility.Collapsed;
             ResetOverlayTimer();
         }
